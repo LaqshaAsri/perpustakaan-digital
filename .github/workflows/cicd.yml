@@ -63,6 +63,7 @@ jobs:
           chmod 600 ~/.kube/config
 
       - name: Update Kubernetes Deployment & verify rollout
+        if : false
         run: |
           IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }}"
           kubectl set image deployment/${{ env.DEPLOYMENT }} \

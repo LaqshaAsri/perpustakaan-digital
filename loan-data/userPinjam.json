@@ -1,0 +1,35 @@
+[
+  {
+    "id": "mvjpsmwcqe1k",
+    "bookId": 1,
+    "title": "Laskar Pelangi",
+    "author": "Andrea Hirata",
+    "username": "Arsad27",
+    "loanDate": "2026-10-22T15:47:26.316Z",
+    "dueDate": "2026-10-29T15:47:26.316Z",
+    "returnDate": "2026-10-22T15:47:44.157Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mw2834w85676",
+    "bookId": 2,
+    "title": "Bumi Manusia",
+    "author": "Pramoedya Ananta Toer",
+    "username": "Agus",
+    "loanDate": "2026-11-04T14:39:20.455Z",
+    "dueDate": "2026-11-11T14:39:20.455Z",
+    "returnDate": null,
+    "status": "dipinjam"
+  },
+  {
+    "id": "mw29ylmov6j6",
+    "bookId": 5,
+    "title": "Atomic Habits",
+    "author": "James Clear",
+    "username": "bagus",
+    "loanDate": "2026-11-04T15:31:48.096Z",
+    "dueDate": "2026-11-11T15:31:48.096Z",
+    "returnDate": null,
+    "status": "dipinjam"
+  }
+]

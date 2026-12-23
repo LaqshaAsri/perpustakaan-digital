@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rekap Admin - Perpustakaan Digital</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <nav id="nav"></nav>
+    <main>
+      <h1>Rekap Peminjaman</h1>
+      <input id="search" class="search" placeholder="Cari peminjam, judul, tgl pinjam, atau tgl kembali..." />
+      <p id="message" class="msg"></p>
+      <div class="stats">
+        <div class="card"><strong id="s-total">0</strong>Total peminjaman</div>
+        <div class="card"><strong id="s-on">0</strong>Sedang dipinjam</div>
+        <div class="card"><strong id="s-done">0</strong>Sudah dikembalikan</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Peminjam</th>
+              <th>Judul</th>
+              <th>Tgl Pinjam</th>
+              <th>Waktu Pinjam</th>
+              <th>Batas Kembali</th>
+              <th>Tgl Kembali</th>
+              <th>Waktu Kembali</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </main>
+    <script src="js/config.js"></script>
+    <script src="js/session.js"></script>
+    <script src="js/admin.js"></script>
+  </body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Register - Perpustakaan Digital</title>
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div class="form-box card">
+      <h1>Daftar Akun</h1>
+      <form id="form">
+        <label for="name">Nama lengkap</label>
+        <input id="name" required />
+        <label for="username">Username</label>
+        <input id="username" required minlength="3" />
+        <label for="password">Password</label>
+        <div class="password-wrapper">
+          <input id="password" type="password" required minlength="6" />
+          <button type="button" id="togglePassword" class="toggle-password" aria-label="Tampilkan password" title="Tampilkan password">
+            <svg class="icon-eye" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+
+            <svg class="icon-eye-off" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3l18 18" />
+              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+              <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a14.5 14.5 0 0 1-4 4.7" />
+              <path d="M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7a10 10 0 0 0 3-.5" />
+            </svg>
+          </button>
+        </div>
+        <button type="submit">Daftar</button>
+      </form>
+      <p id="message" class="msg"></p>
+      <p class="center">Sudah punya akun? <a href="/login">Login</a></p>
+    </div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/register.js"></script>
+  </body>
+</html>

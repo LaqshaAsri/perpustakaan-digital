@@ -1,0 +1,79 @@
+[
+  {
+    "id": "mvdxejcisy4s",
+    "bookId": 1,
+    "title": "Laskar Pelangi",
+    "author": "Andrea Hirata",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:33:48.402Z",
+    "dueDate": "2026-10-25T14:33:48.402Z",
+    "returnDate": "2026-10-18T14:34:02.055Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdxel8fj4hb",
+    "bookId": 2,
+    "title": "Bumi Manusia",
+    "author": "Pramoedya Ananta Toer",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:33:50.847Z",
+    "dueDate": "2026-10-25T14:33:50.847Z",
+    "returnDate": "2026-10-18T14:34:02.743Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdxelwux2o5",
+    "bookId": 6,
+    "title": "Clean Code",
+    "author": "Robert C. Martin",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:33:51.726Z",
+    "dueDate": "2026-10-25T14:33:51.726Z",
+    "returnDate": "2026-10-18T14:34:03.274Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdxempln8te",
+    "bookId": 5,
+    "title": "Atomic Habits",
+    "author": "James Clear",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:33:52.761Z",
+    "dueDate": "2026-10-25T14:33:52.761Z",
+    "returnDate": "2026-10-18T14:34:03.964Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdxrw61k6rr",
+    "bookId": 8,
+    "title": "Sapiens",
+    "author": "Yuval Noah Harari",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:44:11.545Z",
+    "dueDate": "2026-10-25T14:44:11.545Z",
+    "returnDate": "2026-10-18T14:45:34.458Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdxu6zgkcrf",
+    "bookId": 8,
+    "title": "Sapiens",
+    "author": "Yuval Noah Harari",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T14:45:58.876Z",
+    "dueDate": "2026-10-25T14:45:58.876Z",
+    "returnDate": "2026-10-18T14:46:14.569Z",
+    "status": "dikembalikan"
+  },
+  {
+    "id": "mvdym3v2ktn0",
+    "bookId": 2,
+    "title": "Bumi Manusia",
+    "author": "Pramoedya Ananta Toer",
+    "username": "laqsha",
+    "loanDate": "2026-10-18T15:07:41.198Z",
+    "dueDate": "2026-10-25T15:07:41.198Z",
+    "returnDate": "2026-10-18T15:07:45.697Z",
+    "status": "dikembalikan"
+  }
+]

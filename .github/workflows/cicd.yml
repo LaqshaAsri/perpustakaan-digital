@@ -5,14 +5,15 @@ on:
     branches: [ "main" ]
     paths:
       - "catalog-service/**"
+      - "loan-service/**"
       - "k8s/**"
       - ".github/workflows/cicd.yml"
 
 env:
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-  IMAGE_NAME: library-catalog
+  CATALOG_IMAGE_NAME: library-catalog
+  LOAN_IMAGE_NAME: library-loan
   NAMESPACE: perpustakaan
-  DEPLOYMENT: catalog
 
 jobs:
   test-and-build:
@@ -21,15 +22,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js (sesuaikan jika pakai runtime lain)
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
-          cache-dependency-path: catalog-service/package-lock.json
+          cache-dependency-path: |
+            catalog-service/package-lock.json
+            loan-service/package-lock.json
 
-      - name: Run unit / health checks
+      - name: Run unit / health checks (Catalog)
         working-directory: catalog-service
+        run: |
+          npm ci
+          npm test --if-present
+
+      - name: Run unit / health checks (Loan)
+        working-directory: loan-service
         run: |
           npm ci
           npm test --if-present
@@ -40,14 +49,23 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push container image
+      - name: Build and push Catalog image
         uses: docker/build-push-action@v6
         with:
           context: ./catalog-service
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.CATALOG_IMAGE_NAME }}:sha-${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.CATALOG_IMAGE_NAME }}:latest
+
+      - name: Build and push Loan image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./loan-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.LOAN_IMAGE_NAME }}:sha-${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.LOAN_IMAGE_NAME }}:latest
 
   deploy:
     needs: test-and-build
@@ -62,13 +80,15 @@ jobs:
           echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      - name: Update Kubernetes Deployment & verify rollout
-        if : false
+      - name: Update Kubernetes Deployments & verify rollout
+        if: false
         run: |
-          IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }}"
-          kubectl set image deployment/${{ env.DEPLOYMENT }} \
-            ${{ env.DEPLOYMENT }}="${IMAGE}" \
-            -n ${{ env.NAMESPACE }}
-          kubectl rollout status deployment/${{ env.DEPLOYMENT }} \
-            -n ${{ env.NAMESPACE }} --timeout=180s
-          kubectl get pods -n ${{ env.NAMESPACE }} -l app=${{ env.DEPLOYMENT }} -o wide
+          CATALOG_IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.CATALOG_IMAGE_NAME }}:sha-${{ github.sha }}"
+          LOAN_IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.LOAN_IMAGE_NAME }}:sha-${{ github.sha }}"
+
+          kubectl set image deployment/catalog catalog="${CATALOG_IMAGE}" -n ${{ env.NAMESPACE }}
+          kubectl set image deployment/loan loan="${LOAN_IMAGE}" -n ${{ env.NAMESPACE }}
+
+          kubectl rollout status deployment/catalog -n ${{ env.NAMESPACE }} --timeout=180s
+          kubectl rollout status deployment/loan -n ${{ env.NAMESPACE }} --timeout=180s
+          kubectl get pods -n ${{ env.NAMESPACE }} -o wide

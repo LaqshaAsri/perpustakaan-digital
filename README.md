@@ -65,273 +65,151 @@ perpustakaan-digital/
 
 ---
 
-## 3. Yang Perlu Disiapkan
+Build
+```bash
+minikube image build -t library-catalog:v1.1 ./catalog-service
+minikube image build -t library-loan:v1.1 ./loan-service
+pakai opsi -f jika memakai Containerfile
+```
 
-| Kebutuhan | Cek dengan | Keterangan |
-|---|---|---|
-| Podman | `podman --version` | Untuk menjalankan container |
-| podman-compose | `py -m podman_compose --version` | Install: `py -m pip install podman_compose` |
-| Node.js 18+ | `node -v` | Hanya untuk membuat `package-lock.json` |
+Cek hasil Build
+```bash
+minikube image ls --format table | grep -E "library-catalog|library-loan"
+```
 
-Di Windows, pastikan mesin Podman menyala: `podman machine start`.
+Menerapkan Manifest Kubernetes ke Minikube
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/secret.yaml
+kubectl apply -f k8s/pv.yaml
+kubectl apply -f k8s/pvc.yaml
+kubectl apply -f k8s/mysql-deployment.yaml
+kubectl apply -f k8s/mysql-service.yaml
+kubectl apply -f k8s/catalog-deployment.yaml
+kubectl apply -f k8s/catalog-service.yaml
+kubectl apply -f k8s/loan-deployment.yaml
+kubectl apply -f k8s/loan-service.yaml
+kubectl apply -f k8s/phpmyadmin-deployment.yaml
+kubectl apply -f k8s/phpmyadmin-service.yaml
+```
 
----
+Cek Pastikan Semua Ready 1/1 (Tunggu bila perlu)
+```bash
+kubectl get pods -n perpustakaan
+kubectl get svc -n perpustakaan
+```
 
-## 4. Cara Menjalankan
+Cek Nama Service
+```bash
+kubectl get svc -n perpustakaan
+```
 
-Semua perintah dijalankan dari folder `perpustakaan-digital/` (folder yang berisi `compose.yaml`).
+Jalankan Aplikasi Pakai Port Forwarding Agar Port Tidak Acak (Setiap Perintah Buka Di Terminal Berbeda)
+```bash
+kubectl port-forward svc/catalog-service 3000:3000 -n perpustakaan
+kubectl port-forward svc/loan-service 3001:3001 -n perpustakaan
+kubectl port-forward svc/phpmyadmin-service 8081:80 -n perpustakaan
+```
 
-### Langkah 1: Buat file `.env`
+Tes Persistent Memory
+Pastikan Dulu Manifest Sudah Ter-apply di Namespace Perpustakaan
 
 ```bash
-cp .env.example .env
+kubectl apply -f k8s/mysql-deployment.yaml -f k8s/catalog-deployment.yaml -f k8s/loan-deployment.yaml
 ```
 
-Buka `.env`, isi seperti ini (password bebas, **tanpa spasi di sekitar `=`** dan tanpa tanda kutip):
-
-```
-DB_ROOT_PASSWORD=rootperpus2026
-DB_USER=library
-DB_PASSWORD=perpus2026
-DB_NAME=library
-ADMIN_PASSWORD=admin123
-```
-
-| Variable | Fungsi |
-|---|---|
-| `DB_ROOT_PASSWORD` | Password root MySQL |
-| `DB_USER` / `DB_PASSWORD` | Akun yang dipakai aplikasi untuk masuk ke database |
-| `DB_NAME` | Nama database |
-| `ADMIN_PASSWORD` | Password akun `admin` di aplikasi (opsional, bawaan `admin123`) |
-
-> Ini **bukan** password akun pengguna di web. Ini password koneksi aplikasi ke database. Password pengguna tersimpan (dalam bentuk hash) di tabel `users`.
-
-### Langkah 2: Pasang dependency
-
-Cukup sekali, atau setiap kali `package.json` berubah:
+Cek PV, PVC, dan Pod MySQL
 
 ```bash
-cd catalog-service && npm install && cd ..
-cd loan-service && npm install && cd ..
+kubectl get pv = Bound
+kubectl get pvc -n perpustakaan = Bound
+kubectl get pods -n perpustakaan -l app=mysql -o wide = 1/1
 ```
 
-### Langkah 3: Jalankan
+Catat Data Awal
+Ambil nama Pod MySQL aktif:
+```bash
+MYSQL_POD=$(kubectl get pod -n perpustakaan -l app=mysql -o jsonpath="{.items[0].metadata.name}")
+```
+
+Cek Perubahan Data (Angka dibawah nama table = jumlah data)
+```bash
+kubectl exec -n perpustakaan $MYSQL_POD -- sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES; SELECT COUNT(*) AS total_buku FROM books; SELECT COUNT(*) AS total_peminjaman FROM loans; SELECT COUNT(*) AS total_user FROM users;"'
+```
 
 ```bash
-py -m podman_compose up -d --build
+Hapus Pod & Build Ulang (Pastikan 1/1)
+kubectl delete pod -n perpustakaan $MYSQL_POD
+kubectl get pods -n perpustakaan -l app=mysql -w
 ```
 
-Tunggu sekitar **30 detik** (MySQL butuh waktu untuk siap), lalu cek:
+Pastikan PVS Tetap Bound & Data Utuh (Angka dibawah nama table = jumlah data)
+```bash
+kubectl get pvc -n perpustakaan
+NEW_MYSQL_POD=$(kubectl get pod -n perpustakaan -l app=mysql -o jsonpath="{.items[0].metadata.name}")
+kubectl exec -n perpustakaan "$NEW_MYSQL_POD" -- sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT COUNT(*) AS total_buku FROM books; SELECT COUNT(*) AS total_peminjaman FROM loans; SELECT COUNT(*) AS total_user FROM users;"'
+```
+
+Self-Healing
+Aktifkan metrics-server & Cek Replica Aplikasi
+```bash
+minikube addons enable metrics-server
+kubectl get pods -n kube-system -l k8s-app=metrics-server
+kubectl get deploy -n perpustakaan
+```
 
 ```bash
-py -m podman_compose ps
-py -m podman_compose logs -f
+Jalankan Minimal 2 Pod Aplikasi & Uji Self-Healing
+kubectl scale deployment catalog -n perpustakaan --replicas=2
+kubectl get pods -n perpustakaan -l app=catalog -w
 ```
 
-Keluar dari tampilan log dengan `Ctrl+C` (container tetap berjalan).
-
-### Langkah 4: Buka aplikasi
-
-Buka browser ke **http://localhost:3000**
-
-**Tanda berhasil:**
-- `py -m podman_compose ps` menampilkan 3 container berstatus **Up**.
-- `py -m podman_compose config --services` menampilkan nama service
-- Di log muncul `Database siap.` dan `catalog-service jalan di http://localhost:3000`.
-- Beberapa baris `Database belum siap (x/30)` di awal itu normal.
-
-### Mengaktifkan
-
+Ambil salah satu Pod lalu hapus untuk membuktikan self-healing:
 ```bash
-podman start "nama container"             # aktifkan container dan service
-py -m podman_compose up -d                # memperbarui container yang ada tanpa membaca ulang compose.yaml, jika tidak ada dibuat ulang
-py -m podman_compose up -d --build        # memperbarui container yang ada dengan cara menjalankan/membaca ulang compose.yaml
-
+CATALOG_POD=$(kubectl get pod -n perpustakaan -l app=catalog -o jsonpath="{.items[0].metadata.name}")
+echo "Menghapus: $CATALOG_POD"
+kubectl delete pod -n perpustakaan "$CATALOG_POD"
+kubectl get pods -n perpustakaan -l app=catalog -w
 ```
--d (detached mode) = Menjalankan container di latar belakang, tanpa -d terminal akan menampilkan log container yang aktif
 
-### Menghentikan
-
+Horizontal Pod Autoscaler (HPA)
+Pasang HPA (Min 2, Max 6 Pod)
 ```bash
-py -m podman_compose stop        # hentikan container
-py -m podman_compose down        # hapus container, DATA TETAP AMAN
-py -m podman_compose down -v     # hapus DAN HAPUS data (volume ikut terhapus)
+kubectl autoscale deployment catalog -n perpustakaan --min=2 --max=6 --cpu-percent=50
+kubectl get hpa -n perpustakaan -w
 ```
 
----
-
-## 5. Akun Bawaan
-
-| Username | Password | Peran |
-|---|---|---|
-| `admin` | nilai `ADMIN_PASSWORD` di `.env` | Admin (bisa lihat rekap peminjaman) |
-
-Akun pengguna lain dibuat lewat halaman **Daftar**. Database, tabel, akun admin, dan 10 buku awal dibuat **otomatis** saat pertama kali dijalankan, jadi tidak perlu menginstal atau menyiapkan MySQL secara manual.
-
----
-
-## 6. Melihat Isi Database
-
-Masuk ke MySQL di dalam container:
-
+Uji Beban CPU & Amati Scale-Out / Scale-In (Buka di Terminal Baru)
 ```bash
-podman exec -it library-db mysql -ulibrary -pperpus2026 library
+MSYS_NO_PATHCONV=1 kubectl run -n perpustakaan load-test --rm -i --tty --image=busybox:1.36 --restart=Never -- /bin/sh -c "while true; do wget -q -O- http://catalog-service:3000/ >/dev/null; done"
 ```
 
-Ganti `perpus2026` dengan `DB_PASSWORD` di `.env`. Perhatikan ada **spasi** sebelum kata `library` di akhir. Di Git Bash, jika muncul error `not a TTY`, awali dengan `winpty`.
-
-Di prompt `mysql>`, setiap perintah **harus diakhiri `;`**:
-
-```sql
-SHOW TABLES;
-SELECT username, name, role FROM users;
-SELECT id, title, category FROM books;
-SELECT username, title, status, loan_date, return_date FROM loans;
-```
-
-Query lain yang berguna:
-
-```sql
-SELECT username, title FROM loans WHERE status = 'dipinjam';   -- yang sedang dipinjam
-SELECT status, COUNT(*) AS jumlah FROM loans GROUP BY status;  -- rekap per status
-DESCRIBE loans;                                                -- struktur tabel
-```
-
-Keluar dengan mengetik `exit`.
-
-Selain melalui terminal database bisa dilihat melalui phpmyadmin dengan cara melalui **http://localhost:8081**
-
-> Waktu di database disimpan dalam UTC (selisih 7 jam dari WIB). Di web sudah otomatis ditampilkan sesuai zona waktu browser.
----
-
-## 7. Bukti Persistent Storage
-
-Data database disimpan di **volume** `mysqldata`, bukan di dalam container. Karena itu data tetap ada walau container dihapus.
-
-**Uji 1: hapus semua container**
-
-1. Daftar akun baru dan pinjam satu buku lewat web.
-2. Hapus dan buat ulang container (**tanpa** `-v`):
-   ```bash
-   podman-compose down
-   podman-compose up -d
-   ```
-3. Tunggu ±30 detik, login lagi dengan akun tadi. Akun dan data pinjaman **masih ada**.
-
-**Uji 2: hapus container database saja**
-
+Buka 2 Terminal Baru Untuk Pantau Pod dan HPA (Jalankan di 2 Terminal Berbeda)
 ```bash
-podman rm -f library-db
-podman-compose up -d
+kubectl get pods -n perpustakaan -l app=catalog -w (khusus memantau Pod catalog yang bertambah/berkurang)
+kubectl get hpa -n perpustakaan -w (cek persentase CPU dan Replika yang bertambah)
 ```
+Ketika selesai Uji Beban CPU, pada terminal Uji Beban matikan proses tersebut CTRL + C, kemudian pantau lagi Pod dan HPA nya (Pemantauan Pod dan HPA memerlukan waktu yang lama untuk menurun kembali, lakukan restart perintah bila dirasa tidak ada perubahan). Pod kembali akan jadi 2 dan HPA menunjukkan persentase CPU dibawah 50% dan Replika berkurang.
 
-Login lagi, data tetap ada.
+CI/CD
+Setelah Buat Repo Atur Secrets
+Cek KUBECONFIG_B64: kubectl config view --raw --minify --flatten | base64 -w 0
+Cek SHA: TAG="sha-$(git rev-parse HEAD)" ; echo $TAG
 
-**Melihat volume:**
-
+Tangani Deploy Gagal & Rollout Aktual ke Minikube
 ```bash
-podman volume ls
-podman volume inspect perpustakaan-digital_mysqldata
+IMAGE="laqsha/library-catalog:sha-74319ff"
+docker pull "$IMAGE"
+minikube image load "$IMAGE"
+kubectl set image deployment/catalog catalog="$IMAGE" -n perpustakaan
+kubectl rollout status deployment/catalog -n perpustakaan --timeout=180s
 ```
 
----
-
-## 8. Backup dan Restore
-
-**Backup** (menghasilkan file `backup.sql`):
-
+Verifikasi Status Deployment
 ```bash
-podman exec library-db sh -c 'mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' > backup.sql
+kubectl get deployment catalog -n perpustakaan -o jsonpath='{.spec.template.spec.containers[0].image}'; echo ""
+kubectl get pods -n perpustakaan -l app=catalog -o wide
+kubectl rollout history deployment/catalog -n perpustakaan
+CHANGE-CAUSE (<none>) karena Kubernetes tidak mengisi catatan perubahan secara otomatis kecuali di-annotate.
 ```
-
-**Restore** dari `backup.sql` (perhatikan `-i`, bukan `-it`):
-
-```bash
-podman exec -i library-db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < backup.sql
-```
-
-**Skenario uji lengkap:**
-
-1. Daftar akun dan pinjam buku, lalu jalankan perintah **backup**.
-2. Hapus semua data: `podman-compose down -v`
-3. Nyalakan lagi: `podman-compose up -d`, lalu tunggu ±30 detik. Akun tadi sudah **hilang**.
-4. Jalankan perintah **restore**.
-5. Login dengan akun tadi. Akun dan data pinjaman **kembali**.
-
-> Jangan commit `backup.sql` ke repository karena berisi hash password pengguna.
-
----
-
-## 9. Publish Image ke Registry
-
-Compose membuat image dengan nama `library-catalog:v1.1` dan `library-loan:v1.1`.
-
-```bash
-podman login docker.io
-podman tag library-catalog:v1.1 docker.io/USERNAME/library-catalog:v1.1
-podman tag library-loan:v1.1 docker.io/USERNAME/library-loan:v1.1
-podman push docker.io/USERNAME/library-catalog:v1.1
-podman push docker.io/USERNAME/library-loan:v1.1
-```
-
-Ganti `USERNAME` dengan username Docker Hub.
-
-**Bukti image bisa dipakai dari mana saja:**
-
-```bash
-podman-compose down
-podman rmi library-catalog:v1.1 library-loan:v1.1
-podman pull docker.io/USERNAME/library-catalog:v1.1
-podman pull docker.io/USERNAME/library-loan:v1.1
-```
-
----
-
-## 10. Perintah Berguna
-
-```bash
-podman-compose ps                      # status container
-podman-compose logs catalog loan       # log request (method, URL, status)
-podman logs library-db                 # log database
-podman exec -it catalog-app sh         # masuk ke container aplikasi
-podman inspect catalog-app             # detail container
-podman image prune -f                  # hapus image <none>
-```
-
----
-
-## 11. Troubleshooting
-
-| Gejala | Penyebab | Solusi |
-|---|---|---|
-| `looking up compose provider failed` | Program compose belum terpasang | `pip install podman-compose`, lalu pakai `podman-compose` (pakai tanda hubung) |
-| `can only create exec sessions on running containers` | Container database mati | `podman ps -a`, lalu `podman logs library-db` untuk melihat penyebabnya |
-| Log DB: `Database is uninitialized and password option is not specified` | `.env` belum ada, kosong, atau tidak terbaca | Cek `cat .env`, pastikan ada di folder yang sama dengan `compose.yaml`, lalu `podman-compose down -v` dan `up` lagi |
-| `Access denied for user 'library'` saat masuk MySQL | Salah ketik (misalnya kurang spasi sebelum nama database) atau password beda dengan `.env` | Cek perintah dan password. Jika `.env` diganti setelah database dibuat: `podman-compose down -v`, `podman volume rm perpustakaan-digital_mysqldata`, lalu `up` lagi |
-| Log aplikasi: `Database belum siap` terus-menerus | Database crash atau password tidak cocok | `podman logs library-db` |
-| Error SQL `You have an error in your SQL syntax` | Lupa `;` di akhir perintah | Akhiri setiap perintah dengan `;`. Jika prompt jadi `->`, ketik `\c` untuk membatalkan |
-| Tombol "Pinjam": "Loan service tidak dapat dihubungi" | Container `loan-app` mati atau port 3001 bentrok | `podman-compose ps` dan `podman-compose logs loan` |
-| `port is already allocated` | Port 3000/3001 dipakai aplikasi lain | Hentikan aplikasi lain atau ubah mapping port di `compose.yaml` |
-| Perubahan kode tidak terlihat | Image lama masih dipakai | `podman-compose up -d --build` |
-
----
-
-## 12. Catatan dan Keterbatasan
-
-- Login dibuat sederhana: sesi disimpan di `localStorage` browser, dan `loan-service` membaca identitas dari header `x-username` dan `x-role`. Cukup untuk keperluan tugas, belum untuk produksi.
-- Password pengguna disimpan sebagai hash (scrypt + salt), bukan teks asli.
-- `catalog-service` memanggil `loan-service` lewat `hostname:3001` (lihat `public/js/config.js`). Pengaturan ini perlu disesuaikan saat dipindah ke Kubernetes.
-
----
-
-## 13. Progress Proyek UAS
-
-- [x] Migrasi data ke MySQL
-- [x] Aplikasi multi-container dengan Compose
-- [x] Persistent storage dengan volume
-- [ ] Bukti uji persistensi dan backup/restore (screenshot)
-- [ ] Endpoint `/metrics` untuk Prometheus
-- [ ] Deployment Kubernetes (Deployment, Service, ConfigMap, Secret, PV/PVC, probe)
-- [ ] Self-healing, HPA, rolling update dan rollback
-- [ ] CI/CD
-- [ ] Monitoring dengan Prometheus dan Grafana

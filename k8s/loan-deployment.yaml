@@ -17,7 +17,7 @@ spec:
       containers:
         - name: loan
           image: library-loan:v1.1
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 3001

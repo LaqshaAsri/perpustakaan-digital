@@ -2,10 +2,61 @@ const express = require("express");
 const path = require("path");
 const mysql = require("mysql2/promise");
 const crypto = require("crypto");
+const client = require("prom-client");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 const APP_ENV = process.env.APP_ENV || "development";
+
+function createMetricsMiddleware(serviceName) {
+  const register = new client.Registry();
+  register.setDefaultLabels({ service: serviceName });
+  client.collectDefaultMetrics({ register });
+
+  const httpRequestsTotal = new client.Counter({
+    name: "http_requests_total",
+    help: "Total permintaan HTTP",
+    labelNames: ["service", "method", "route", "status"],
+    registers: [register],
+  });
+
+  const httpRequestDurationSeconds = new client.Histogram({
+    name: "http_request_duration_seconds",
+    help: "Durasi respons HTTP dalam detik",
+    labelNames: ["service", "method", "route", "status"],
+    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+    registers: [register],
+  });
+
+  function middleware(req, res, next) {
+    if (req.path === "/metrics") return next();
+
+    const end = httpRequestDurationSeconds.startTimer();
+    res.on("finish", () => {
+      const route = req.route?.path || req.path || "unknown";
+      const labels = {
+        service: serviceName,
+        method: req.method,
+        route,
+        status: String(res.statusCode),
+      };
+      httpRequestsTotal.inc(labels);
+      end(labels);
+    });
+    next();
+  }
+
+  async function handler(req, res) {
+    res.set("Content-Type", register.contentType);
+    res.end(await register.metrics());
+  }
+
+  return { middleware, handler };
+}
+
+const metrics = createMetricsMiddleware("loan-service");
+app.use(metrics.middleware);
+app.get("/metrics", metrics.handler);
 
 // ===== Koneksi database (semua dari environment variable) =====
 const pool = mysql.createPool({

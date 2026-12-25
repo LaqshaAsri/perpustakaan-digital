@@ -4,6 +4,8 @@ kind: Service
 metadata:
   name: catalog-service
   namespace: perpustakaan
+  labels:
+    app: catalog
 spec:
   type: NodePort
   selector:

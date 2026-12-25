@@ -1,0 +1,20 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: perpustakaan-monitor
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - perpustakaan
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - catalog
+          - loan
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

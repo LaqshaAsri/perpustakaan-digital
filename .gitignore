@@ -1,2 +1,5 @@
 .env
 node_modules
+k8s/secret.yaml
+backup.sql
+actions-runner/

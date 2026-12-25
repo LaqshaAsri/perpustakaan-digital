@@ -1,83 +1,125 @@
 # Perpustakaan Digital
 
-Aplikasi perpustakaan digital berbasis web. Pengguna bisa mendaftar, login, mencari buku, dan meminjam buku. Admin bisa melihat rekap seluruh peminjaman.
+Aplikasi perpustakaan berbasis web. Pengguna bisa mendaftar, login, mencari, meminjam, dan mengembalikan buku. Admin bisa melihat rekap seluruh peminjaman.
 
-Aplikasi terdiri dari **3 container**: dua service Node.js (Express) dan satu database MySQL, dijalankan bersamaan menggunakan Compose.
-
----
-
-## 1. Gambaran Umum
+## 1. Arsitektur
 
 ```
 Browser
-  │
-  ├──► catalog-service  (port 3000) ──┐
-  │                                   ├──► MySQL (port 3306)
-  └──► loan-service     (port 3001) ──┘        │
-                                          volume: mysqldata
-                                       (data tetap ada walau
-                                        container dihapus)
+  ├──► catalog-service (3000) ──┐
+  └──► loan-service    (3001) ──┼──► MySQL (3306) ──► volume / PVC
+       phpMyAdmin      (8081) ──┘
 ```
 
 | Komponen | Port | Fungsi |
 |---|---|---|
-| `catalog-service` | 3000 | Tampilan web, login, register, katalog dan pencarian buku |
-| `loan-service` | 3001 | Peminjaman buku, halaman "Pinjaman Saya", rekap admin |
-| `db` (MySQL 8.4) | 3306 (internal) | Menyimpan tabel `users`, `books`, `loans` |
-| `phpmyadmin` | 8081 | Tampilan tabel secara GUI di phpmyadmin |
+| `catalog-service` | 3000 | Login, register, katalog, dan pencarian buku |
+| `loan-service` | 3001 | Peminjaman, "Pinjaman Saya", rekap admin |
+| `db` (MySQL 8.4) | 3306 (internal) | Tabel `users`, `books`, `loans` |
+| `phpmyadmin` | 8081 | Melihat database lewat browser |
 
-**Bagian stateless dan stateful**
+Kedua service Node.js bersifat stateless. Semua data tersimpan di MySQL.
 
-- Kedua service Node.js bersifat **stateless**: tidak menyimpan data di memori maupun file, sehingga aman di-restart atau diduplikasi.
-- Semua data ada di **MySQL** (stateful) dan disimpan di volume `mysqldata`.
-
-**Endpoint kesehatan** (ada di kedua service, dipakai untuk probe):
-
-| Endpoint | Arti |
+| Endpoint (kedua service) | Arti |
 |---|---|
 | `GET /health` | Aplikasi hidup |
-| `GET /ready` | Aplikasi hidup dan database bisa diakses |
-
----
+| `GET /ready` | Database bisa diakses |
+| `GET /metrics` | Metrik untuk Prometheus |
 
 ## 2. Struktur Folder
 
 ```
 perpustakaan-digital/
 ├── README.md
-├── compose.yaml            ← definisi 3 container
-├── .env.example            ← contoh konfigurasi
-├── .env                    ← konfigurasi asli (buat sendiri, JANGAN di-commit)
+├── compose.yaml
+├── .env.example
+├── .env                  # buat sendiri, jangan di-commit
 ├── .gitignore
-├── catalog-service/
-│   ├── server.js
-│   ├── package.json
-│   ├── Containerfile
-│   ├── .containerignore
-│   └── public/             (index.html, login.html, register.html, css/, js/)
-└── loan-service/
-    ├── server.js
-    ├── package.json
-    ├── Containerfile
-    ├── .containerignore
-    └── public/             (loans.html, admin.html, css/, js/)
+├── .github/workflows/cicd.yml
+├── catalog-service/      # server.js, package*.json, Containerfile, Dockerfile, public/
+├── loan-service/         # server.js, package*.json, Containerfile, Dockerfile, public/
+└── k8s/                  # manifest Kubernetes dan servicemonitor.yaml
 ```
 
----
+## 3. Persiapan
 
-Build
+- Podman dan podman-compose (`py -m pip install podman_compose`)
+- Minikube dan kubectl
+- Helm (untuk monitoring)
+- Node.js 20 (hanya jika ingin mengubah dependency)
+
+Perintah dijalankan dari folder `perpustakaan-digital/` memakai **Git Bash**. Di Windows, nyalakan Podman dulu dengan `podman machine start`.
+
+## 4. Menjalankan dengan Compose
+
+Buat file `.env`, lalu ganti password di dalamnya (tanpa spasi di sekitar `=`):
+
 ```bash
+cp .env.example .env
+```
+
+| Variabel | Fungsi |
+|---|---|
+| `DB_ROOT_PASSWORD` | Password root MySQL |
+| `DB_USER`, `DB_PASSWORD` | Akun database untuk aplikasi |
+| `DB_NAME` | Nama database |
+| `ADMIN_PASSWORD` | Password awal akun `admin` di aplikasi (bawaan `admin123`) |
+
+`ADMIN_PASSWORD` hanya dipakai saat akun `admin` pertama kali dibuat.
+
+Jalankan:
+
+```bash
+py -m podman_compose up -d --build
+py -m podman_compose ps
+py -m podman_compose logs -f      # Ctrl+C untuk keluar
+```
+
+Tunggu MySQL siap, lalu buka http://localhost:3000. Tanda berhasil: empat container berstatus Up dan log menampilkan `Database siap.`
+
+| Perintah | Fungsi |
+|---|---|
+| `py -m podman_compose up -d` | Menjalankan di latar belakang |
+| `py -m podman_compose up -d --build` | Membangun ulang image lalu menjalankan |
+| `py -m podman_compose stop` | Menghentikan container |
+| `py -m podman_compose down` | Menghapus container, data tetap ada |
+| `py -m podman_compose down -v` | Menghapus container **dan data** |
+
+## 5. Backup dan Restore
+
+```bash
+# Backup
+podman exec library-db sh -c 'exec mysqldump --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' > backup.sql
+
+# Restore
+podman exec -i library-db sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < backup.sql
+```
+
+File `backup.sql` berisi data pengguna, jadi jangan di-commit.
+
+## 6. Kubernetes (Minikube)
+
+### Build image
+
+```bash
+minikube start
 minikube image build -t library-catalog:v1.1 ./catalog-service
 minikube image build -t library-loan:v1.1 ./loan-service
-pakai opsi -f jika memakai Containerfile
+minikube image ls | grep library
 ```
 
-Cek hasil Build
+Untuk memakai `Containerfile`, tambahkan opsi `-f Containerfile`.
+
+### Secret
+
+Salin contoh, lalu ganti password.
+
 ```bash
-minikube image ls --format table | grep -E "library-catalog|library-loan"
+cp k8s/secret.example.yaml k8s/secret.yaml
 ```
 
-Menerapkan Manifest Kubernetes ke Minikube
+### Deploy
+
 ```bash
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/configmap.yaml
@@ -92,80 +134,74 @@ kubectl apply -f k8s/loan-deployment.yaml
 kubectl apply -f k8s/loan-service.yaml
 kubectl apply -f k8s/phpmyadmin-deployment.yaml
 kubectl apply -f k8s/phpmyadmin-service.yaml
+kubectl apply -f k8s/servicemonitor.yaml
 ```
 
 Cek Pastikan Semua Ready 1/1 (Tunggu bila perlu)
 ```bash
-kubectl get pods -n perpustakaan
-kubectl get svc -n perpustakaan
+kubectl get pods,svc,pvc -n perpustakaan
 ```
 
-Cek Nama Service
-```bash
-kubectl get svc -n perpustakaan
-```
+### Akses aplikasi
 
-Jalankan Aplikasi Pakai Port Forwarding Agar Port Tidak Acak (Setiap Perintah Buka Di Terminal Berbeda)
+Jalankan tiap perintah di terminal terpisah:
+
 ```bash
 kubectl port-forward svc/catalog-service 3000:3000 -n perpustakaan
 kubectl port-forward svc/loan-service 3001:3001 -n perpustakaan
 kubectl port-forward svc/phpmyadmin-service 8081:80 -n perpustakaan
 ```
 
-Tes Persistent Memory
-Pastikan Dulu Manifest Sudah Ter-apply di Namespace Perpustakaan
+Gunakan `port-forward`, karena link antar service mengarah ke port 3000 dan 3001.
 
-```bash
-kubectl apply -f k8s/mysql-deployment.yaml -f k8s/catalog-deployment.yaml -f k8s/loan-deployment.yaml
-```
+## 7. Pengujian
 
-Cek PV, PVC, dan Pod MySQL
+### Persistent storage
 
-```bash
-kubectl get pv = Bound
-kubectl get pvc -n perpustakaan = Bound
-kubectl get pods -n perpustakaan -l app=mysql -o wide = 1/1
-```
-
-Catat Data Awal
 Ambil nama Pod MySQL aktif:
 ```bash
 MYSQL_POD=$(kubectl get pod -n perpustakaan -l app=mysql -o jsonpath="{.items[0].metadata.name}")
 ```
 
-Cek Perubahan Data (Angka dibawah nama table = jumlah data)
+Catat jumlah data awal
 ```bash
 kubectl exec -n perpustakaan $MYSQL_POD -- sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES; SELECT COUNT(*) AS total_buku FROM books; SELECT COUNT(*) AS total_peminjaman FROM loans; SELECT COUNT(*) AS total_user FROM users;"'
 ```
 
+Hapus Pod MySQL, tunggu sampai 1/1 (Ctrl+C untuk keluar)
 ```bash
-Hapus Pod & Build Ulang (Pastikan 1/1)
-kubectl delete pod -n perpustakaan $MYSQL_POD
+kubectl delete pod -n perpustakaan -l app=mysql
 kubectl get pods -n perpustakaan -l app=mysql -w
 ```
 
-Pastikan PVS Tetap Bound & Data Utuh (Angka dibawah nama table = jumlah data)
+Cek Data Sekarang Pastikan PVS Tetap Bound & Data Utuh (Angka dibawah nama table = jumlah data)
 ```bash
 kubectl get pvc -n perpustakaan
+
 NEW_MYSQL_POD=$(kubectl get pod -n perpustakaan -l app=mysql -o jsonpath="{.items[0].metadata.name}")
+
 kubectl exec -n perpustakaan "$NEW_MYSQL_POD" -- sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT COUNT(*) AS total_buku FROM books; SELECT COUNT(*) AS total_peminjaman FROM loans; SELECT COUNT(*) AS total_user FROM users;"'
 ```
 
-Self-Healing
-Aktifkan metrics-server & Cek Replica Aplikasi
+### Self-healing
+
+Aktifkan metrics-server
 ```bash
 minikube addons enable metrics-server
+```
+
+Cek Replica Aplikasi
+```bash
 kubectl get pods -n kube-system -l k8s-app=metrics-server
 kubectl get deploy -n perpustakaan
 ```
-
+Jalankan Minimal 2 Pod Aplikasi
 ```bash
-Jalankan Minimal 2 Pod Aplikasi & Uji Self-Healing
 kubectl scale deployment catalog -n perpustakaan --replicas=2
 kubectl get pods -n perpustakaan -l app=catalog -w
 ```
 
-Ambil salah satu Pod lalu hapus untuk membuktikan self-healing:
+Uji Self-Healing
 ```bash
 CATALOG_POD=$(kubectl get pod -n perpustakaan -l app=catalog -o jsonpath="{.items[0].metadata.name}")
 echo "Menghapus: $CATALOG_POD"
@@ -173,43 +209,140 @@ kubectl delete pod -n perpustakaan "$CATALOG_POD"
 kubectl get pods -n perpustakaan -l app=catalog -w
 ```
 
-Horizontal Pod Autoscaler (HPA)
+
+### Horizontal Pod Autoscaler
+
 Pasang HPA (Min 2, Max 6 Pod)
 ```bash
 kubectl autoscale deployment catalog -n perpustakaan --min=2 --max=6 --cpu-percent=50
 kubectl get hpa -n perpustakaan -w
 ```
 
-Uji Beban CPU & Amati Scale-Out / Scale-In (Buka di Terminal Baru)
+Terminal 1, beri beban (Ctrl+C untuk berhenti):
+
 ```bash
 MSYS_NO_PATHCONV=1 kubectl run -n perpustakaan load-test --rm -i --tty --image=busybox:1.36 --restart=Never -- /bin/sh -c "while true; do wget -q -O- http://catalog-service:3000/ >/dev/null; done"
 ```
 
-Buka 2 Terminal Baru Untuk Pantau Pod dan HPA (Jalankan di 2 Terminal Berbeda)
+Terminal 2, pantau pod:
 ```bash
-kubectl get pods -n perpustakaan -l app=catalog -w (khusus memantau Pod catalog yang bertambah/berkurang)
-kubectl get hpa -n perpustakaan -w (cek persentase CPU dan Replika yang bertambah)
+kubectl get pods -n perpustakaan -l app=catalog -w
 ```
-Ketika selesai Uji Beban CPU, pada terminal Uji Beban matikan proses tersebut CTRL + C, kemudian pantau lagi Pod dan HPA nya (Pemantauan Pod dan HPA memerlukan waktu yang lama untuk menurun kembali, lakukan restart perintah bila dirasa tidak ada perubahan). Pod kembali akan jadi 2 dan HPA menunjukkan persentase CPU dibawah 50% dan Replika berkurang.
 
-CI/CD
-Setelah Buat Repo Atur Secrets
-Cek KUBECONFIG_B64: kubectl config view --raw --minify --flatten | base64 -w 0
-Cek SHA: TAG="sha-$(git rev-parse HEAD)" ; echo $TAG
-
-Tangani Deploy Gagal & Rollout Aktual ke Minikube
+Terminal 3, pantau hpa:
 ```bash
-IMAGE="laqsha/library-catalog:sha-74319ff"
+kubectl get hpa -n perpustakaan -w
+```
+
+Jumlah Pod naik saat CPU melewati 50% dan turun beberapa menit setelah beban berhenti.
+
+### Rolling update dan rollback
+
+Ubah sedikit tampilan katalog, lalu:
+
+```bash
+minikube image build -t library-catalog:v1.2 ./catalog-service
+kubectl set image deployment/catalog catalog=library-catalog:v1.2 -n perpustakaan
+kubectl rollout status deployment/catalog -n perpustakaan
+kubectl rollout history deployment/catalog -n perpustakaan
+kubectl rollout undo deployment/catalog -n perpustakaan
+```
+
+## 8. CI/CD
+
+Workflow `.github/workflows/cicd.yml` berjalan saat ada push ke `main`, lalu membangun image dan mengirimnya ke Docker Hub dengan tag `sha-<commit>` dan `latest`.
+
+Secret yang dibutuhkan di GitHub:
+
+| Secret | Isi |
+|---|---|
+| `DOCKERHUB_USERNAME` | Username Docker Hub |
+| `DOCKERHUB_TOKEN` | Access token Docker Hub |
+| `KUBECONFIG_B64` | Hasil `kubectl config view --raw --minify --flatten \| base64 -w 0` |
+
+> **Status saat ini:** langkah deploy otomatis masih nonaktif (`if: false`) dan belum ada script `test`.
+
+Deploy manual ke Minikube (ganti `USERNAME` dan `SHA`):
+
+```bash
+IMAGE="USERNAME/library-catalog:sha-SHA"
 docker pull "$IMAGE"
 minikube image load "$IMAGE"
 kubectl set image deployment/catalog catalog="$IMAGE" -n perpustakaan
 kubectl rollout status deployment/catalog -n perpustakaan --timeout=180s
 ```
 
-Verifikasi Status Deployment
+## 9. Monitoring
+
+Install helm, tambahkan repository Helm dan instal stack Prometheus + Grafana ke namespace monitoring:
 ```bash
-kubectl get deployment catalog -n perpustakaan -o jsonpath='{.spec.template.spec.containers[0].image}'; echo ""
-kubectl get pods -n perpustakaan -l app=catalog -o wide
-kubectl rollout history deployment/catalog -n perpustakaan
-CHANGE-CAUSE (<none>) karena Kubernetes tidak mengisi catatan perubahan secara otomatis kecuali di-annotate.
+helm version
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+kubectl create namespace monitoring
+helm install monitoring prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false
+```
+
+Cek status Pod di namespace monitoring:
+```bash
+kubectl get pods -n monitoring
+```
+
+Jalankan tiap `port-forward` di terminal terpisah:
+
+```bash
+kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
+kubectl port-forward -n monitoring svc/monitoring-grafana 3002:80
+```
+
+Prometheus ada di http://localhost:9090 dan Grafana di http://localhost:3002 (user `admin`). Password Grafana:
+
+```bash
+kubectl get secret -n monitoring monitoring-grafana -o jsonpath="{.data.admin-password}" | base64 -d
+```
+
+##### Bukti Prometheus Mengambil Metrik & Jalankan Query PromQL
+
+Cek Target Scraping (Pastikan Semua UP)
+```bash
+kubelet
+kube-state-metrics
+node-exporter
+```
+
+##### Query PromQL
+Status/Jumlah Pod Running:
+```query
+count(kube_pod_status_phase{namespace="perpustakaan", phase="Running"}) by (pod)
+```
+Penggunaan CPU per Pod (core): 
+```query
+max(rate(container_cpu_usage_seconds_total{namespace="perpustakaan", container!="", container!="POD"}[5m])) by (pod)
+```
+Penggunaan Memory per Pod 
+```query
+max(container_memory_working_set_bytes{namespace="perpustakaan", container!="", container!="POD"}) by (pod)
+```
+
+##### Jalankan Skenario Error Dulu Untuk Cek Error Rate
+```bash
+curl -s http://localhost:3000/halaman-tidak-ada > /dev/null
+curl -s http://localhost:3000/api/books/999 > /dev/null
+curl -s -X POST http://localhost:3000/api/login -H "Content-Type: application/json" -d '{"username":"salah","password":"123"}' > /dev/null
+```
+Atau
+```bash
+kubectl exec -n perpustakaan deploy/catalog -- sh -c 'for i in $(seq 1 20); do wget -qO- http://localhost:3000/halaman-tidak-ada >/dev/null 2>&1; done'
+```
+
+Error Rate (% HTTP 4xx & 5xx):
+```query
+100 * sum(rate(http_requests_total{namespace="perpustakaan", status=~"4..|5.."}[5m])) by (job)
+/ clamp_min(sum(rate(http_requests_total{namespace="perpustakaan"}[5m])) by (job), 1e-9)
+```
+Response Time / Latency p95 (detik):
+```query
+histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="perpustakaan"}[5m])) by (le, job))
 ```

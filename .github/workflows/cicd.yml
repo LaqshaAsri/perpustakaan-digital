@@ -10,7 +10,6 @@ on:
       - ".github/workflows/cicd.yml"
 
 env:
-  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
   CATALOG_IMAGE_NAME: library-catalog
   LOAN_IMAGE_NAME: library-loan
   NAMESPACE: perpustakaan
@@ -69,25 +68,30 @@ jobs:
 
   deploy:
     needs: test-and-build
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure kubectl
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
-
       - name: Update Kubernetes Deployments & verify rollout
-        if: false
+        shell: bash
         run: |
+          set -euo pipefail
           CATALOG_IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.CATALOG_IMAGE_NAME }}:sha-${{ github.sha }}"
           LOAN_IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.LOAN_IMAGE_NAME }}:sha-${{ github.sha }}"
 
+          docker pull "${CATALOG_IMAGE}"
+          docker pull "${LOAN_IMAGE}"
+          minikube image load "${CATALOG_IMAGE}"
+          minikube image load "${LOAN_IMAGE}"
+
           kubectl set image deployment/catalog catalog="${CATALOG_IMAGE}" -n ${{ env.NAMESPACE }}
           kubectl set image deployment/loan loan="${LOAN_IMAGE}" -n ${{ env.NAMESPACE }}
+
+          kubectl annotate deployment/catalog -n ${{ env.NAMESPACE }} \
+            kubernetes.io/change-cause="CI/CD sha-${{ github.sha }}" --overwrite
+          kubectl annotate deployment/loan -n ${{ env.NAMESPACE }} \
+            kubernetes.io/change-cause="CI/CD sha-${{ github.sha }}" --overwrite
 
           kubectl rollout status deployment/catalog -n ${{ env.NAMESPACE }} --timeout=180s
           kubectl rollout status deployment/loan -n ${{ env.NAMESPACE }} --timeout=180s

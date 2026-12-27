@@ -29,7 +29,7 @@ function showMsg(text, ok) {
 
 function renderNav() {
   const u = getUser();
-  document.getElementById("nav").innerHTML = `<span class="brand">Perpustakaan Digital</span>
+  document.getElementById("nav").innerHTML = `<span class="brand">Perpustakaan Digital UAS</span>
      <a href="/">Katalog</a>
      ${u.role === "admin" ? `<a href="${loanLink("admin")}">Rekap Admin</a>` : `<a href="${loanLink("loans")}">Pinjaman Saya</a>`}
      <span>${esc(u.name)}</span>
